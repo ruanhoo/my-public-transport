@@ -53,7 +53,7 @@ function levelConfig(level) {
   return {
     level, busCount, W, H,
     time: 90 + Math.min(30, Math.floor(level / 3)),
-    target: Math.round(10 + level * 0.55),
+    target: Math.round(8 + level * 0.3),
     aiSkill: 0.55 + 0.4 * (level / TOTAL_LEVELS),
     interchanges: Math.min(8, 4 + Math.floor(level / 20)),
     removeEdges: level < 6 ? 0 : Math.min(12, Math.floor(level / 8)),
@@ -179,7 +179,28 @@ function startGame(level, busIdx) {
     load: 0, delivered: 0, queue: null, queueT: 0, offT: 0, off: false, dwell: 0,
     speed: i === busIdx ? PLAYER_SPEED : PLAYER_SPEED * L.cfg.aiSkill * (0.92 + Math.random() * 0.16),
   }));
-  G = { L, buses, player: buses[busIdx], timeLeft: L.cfg.time, spawnT: 0, over: false, lost: 0, flash: 0 };
+  G = { L, buses, player: buses[busIdx], timeLeft: L.cfg.time, spawnT: 0, over: false, lost: 0, flash: 0,
+        clock: 0, walkers: [], cars: [], vehicles: [], junctions: new Set(), lightOff: {} };
+  const lr = rng(level * 101 + 5);
+  for (let n = 0; n < L.N; n++) {
+    G.lightOff[n] = lr() * 10;
+    if (L.neighborsOf(n).length >= 3 && !L.inter.includes(n)) G.junctions.add(n);
+  }
+  G.light = (n, axis) => {
+    if (!G.junctions.has(n)) return 'g';
+    const ph = (G.clock + G.lightOff[n]) % 10;
+    if (axis === 'h') return ph < 4 ? 'g' : ph < 5 ? 'y' : 'r';
+    return ph < 5 ? 'r' : ph < 9 ? 'g' : 'y';
+  };
+  const carColors = ['#2f6fdb', '#f2c230', '#f4f4f4', '#d94a4a', '#b8bec7', '#2b2f36', '#3aa66b'];
+  const nCars = Math.min(18, 5 + Math.floor(L.N / 3));
+  for (let i = 0; i < nCars; i++) {
+    const from = Math.floor(Math.random() * L.N);
+    const o = L.neighborsOf(from);
+    G.cars.push({ car: true, from, to: o[Math.floor(Math.random() * o.length)].n, t: Math.random() * 0.6,
+      speed: 2.0 + Math.random() * 1.2, color: carColors[i % carColors.length] });
+  }
+  G.vehicles = [...buses, ...G.cars];
   curLevel = level;
   for (let i = 0; i < 4; i++) spawnPassenger();
   hudSetup();
@@ -211,10 +232,12 @@ function arrive(b) {
       if (q[i] === -1 || q[i] === b.idx) { q.splice(i, 1); b.load++; picked++; } else i++;
     }
     if (b.ai) b.dwell = 0.2 * picked;
+    for (let i = 0; i < Math.min(picked, 5); i++) G.walkers.push({ kind: 'board', n, bus: b, t: -i * 0.12, dur: 0.7, color: b.color });
   }
   const endNode = b.heading === 1 ? rt.path[rt.path.length - 1] : rt.path[0];
   let atEnd = false;
   if (n === endNode) {
+    for (let i = 0; i < Math.min(b.load, 7); i++) G.walkers.push({ kind: 'alight', n, bus: b, t: -i * 0.1, dur: 0.9, color: ['#fff', '#ffd9a8', '#a8d8ff', '#ffb3c1'][i % 4] });
     b.delivered += b.load; b.load = 0; b.heading *= -1; atEnd = true;
     if (!b.ai) G.flash = 0.4; else b.dwell += 0.4;
   }
@@ -237,6 +260,24 @@ function arrive(b) {
   b.from = n; b.to = next; b.t = 0;
 }
 
+// shared vehicle movement: keeps a gap behind the vehicle ahead and stops at red lights
+function moveVeh(v, dt, onArrive) {
+  let nt = v.t + v.speed * dt;
+  for (const o of G.vehicles) {
+    if (o !== v && o.from === v.from && o.to === v.to && o.t > v.t) nt = Math.min(nt, Math.max(v.t, o.t - 0.3));
+  }
+  const L = G.L;
+  const axis = L.py(v.from) === L.py(v.to) ? 'h' : 'v';
+  if (v.t <= 0.8 + 1e-6 && nt > 0.8 && G.light(v.to, axis) === 'r') nt = Math.max(v.t, 0.8);
+  v.t = nt;
+  if (v.t >= 1) { v.t -= 1; onArrive(v); }
+}
+function arriveCar(c) {
+  const opts = G.L.neighborsOf(c.to).filter(o => o.n !== c.to && o.n !== c.from);
+  const pick = opts.length ? opts[Math.floor(Math.random() * opts.length)].n : c.from;
+  c.from = c.to; c.to = pick;
+}
+
 function update(dt) {
   const L = G.L;
   G.timeLeft -= dt;
@@ -244,11 +285,14 @@ function update(dt) {
   G.spawnT += dt;
   const interval = 1 / (L.cfg.spawn * G.buses.length);
   while (G.spawnT > interval) { G.spawnT -= interval; spawnPassenger(); }
+  G.clock += dt;
+  for (const w of G.walkers) w.t += dt / w.dur;
+  G.walkers = G.walkers.filter(w => w.t < 1);
+  for (const c of G.cars) moveVeh(c, dt, arriveCar);
   for (const b of G.buses) {
     if (b.dwell > 0) { b.dwell -= dt; continue; }
     if (!b.ai && b.queue) { b.queueT -= dt; if (b.queueT <= 0) b.queue = null; }
-    b.t += b.speed * dt;
-    while (b.t >= 1) { b.t -= 1; arrive(b); if (b.dwell > 0) { b.t = 0; break; } }
+    moveVeh(b, dt, v => { arrive(v); if (v.dwell > 0) v.t = 0; });
     b.off = !b.route.edges.has(ekey(b.from, b.to));
     if (b.off) {
       b.offT += dt;
@@ -288,94 +332,18 @@ function endGame() {
   }, 600);
 }
 
-// ---------- rendering ----------
+// ---------- rendering (see render.js) ----------
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!G) return;
   const touch = matchMedia('(pointer:coarse)').matches;
-  const top = $('hud').offsetHeight + 24, bottom = touch ? 170 : 24, side = 40;
-  const { W, H } = G.L;
-  const s = Math.min((innerWidth - side * 2) / (W - 1), (innerHeight - top - bottom) / (H - 1), 130);
-  layout = { s, ox: (innerWidth - s * (W - 1)) / 2, oy: top + (innerHeight - top - bottom - s * (H - 1)) / 2 };
+  MPTRender.resize(G, $('hud').offsetHeight + 20, touch ? 170 : 24, dpr);
 }
 addEventListener('resize', resize);
-
-const P = n => ({ x: layout.ox + G.L.px(n) * layout.s, y: layout.oy + G.L.py(n) * layout.s });
-
 function draw() {
-  ctx.clearRect(0, 0, innerWidth, innerHeight);
-  const g = ctx.createLinearGradient(0, 0, 0, innerHeight);
-  g.addColorStop(0, '#1a2230'); g.addColorStop(1, '#10151d');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, innerWidth, innerHeight);
-  if (!G) return;
-  const L = G.L, s = layout.s, pl = G.player;
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#3a4659'; ctx.lineWidth = Math.max(8, s * 0.2);
-  for (let y = 0; y < L.H; y++) for (let x = 0; x < L.W; x++) {
-    const n = y * L.W + x;
-    for (const m of [x + 1 < L.W ? n + 1 : -1, y + 1 < L.H ? n + L.W : -1]) {
-      if (m < 0 || L.removed.has(ekey(n, m))) continue;
-      const a = P(n), b = P(m);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    }
-  }
-  const drawRoute = (rt, alpha, width, glow) => {
-    ctx.save();
-    ctx.globalAlpha = alpha; ctx.strokeStyle = rt.color; ctx.lineWidth = width;
-    if (glow) { ctx.shadowColor = rt.color; ctx.shadowBlur = 14; }
-    ctx.beginPath();
-    rt.path.forEach((n, i) => { const p = P(n); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); });
-    ctx.stroke(); ctx.restore();
-  };
-  for (const b of G.buses) if (b !== pl) drawRoute(b.route, 0.35, Math.max(3, s * 0.06), false);
-  drawRoute(pl.route, 0.95, Math.max(5, s * 0.1), true);
-  ctx.fillStyle = '#0008';
-  const pp = pl.route.path;
-  for (let i = 0; i < pp.length - 1; i++) {
-    const a = P(pp[i]), b = P(pp[i + 1]);
-    const ang = Math.atan2(b.y - a.y, b.x - a.x) + (pl.heading === 1 ? 0 : Math.PI);
-    ctx.save(); ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2); ctx.rotate(ang);
-    ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-4, -5); ctx.lineTo(-4, 5); ctx.fill(); ctx.restore();
-  }
-  for (const [n, q] of L.stops) {
-    const p = P(n);
-    ctx.fillStyle = '#e9eef5'; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(5, s * 0.1), 0, 7); ctx.fill();
-    ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.stroke();
-    q.forEach((c, i) => {
-      ctx.fillStyle = c === -1 ? '#fff' : G.buses[c].color;
-      ctx.beginPath(); ctx.arc(p.x - 12 + (i % 6) * 5, p.y - Math.max(12, s * 0.2) - Math.floor(i / 6) * 6, 2.6, 0, 7); ctx.fill();
-    });
-  }
-  for (const n of L.inter) {
-    const p = P(n), r = Math.max(11, s * 0.2);
-    const ends = G.buses.filter(b => b.route.path[0] === n || b.route.path[b.route.path.length - 1] === n);
-    ctx.fillStyle = '#f4f6fa'; ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(p.x - r, p.y - r, r * 2, r * 2, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(r * 0.9)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('⇄', p.x, p.y - 1);
-    ends.forEach((b, i) => { ctx.fillStyle = b.color; ctx.fillRect(p.x - r + i * (r * 2 / ends.length), p.y + r - 4, r * 2 / ends.length, 5); });
-  }
-  for (const b of G.buses) {
-    const a = P(b.from), c = P(b.to);
-    const x = a.x + (c.x - a.x) * b.t, y = a.y + (c.y - a.y) * b.t;
-    const ang = Math.atan2(c.y - a.y, c.x - a.x);
-    const len = Math.max(26, s * 0.42), wid = Math.max(15, s * 0.22);
-    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-    ctx.shadowColor = '#0008'; ctx.shadowBlur = 6;
-    ctx.fillStyle = b.color; ctx.beginPath(); ctx.roundRect(-len / 2, -wid / 2, len, wid, 5); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#10213a'; ctx.fillRect(len * 0.18, -wid / 2 + 2, len * 0.22, wid - 4);
-    ctx.fillStyle = '#fff8'; for (let i = -2; i < 1; i++) ctx.fillRect(i * len * 0.17 - len * 0.05, -wid / 2 + 3, len * 0.12, wid - 6);
-    if (b === pl) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect(-len / 2, -wid / 2, len, wid, 5); ctx.stroke(); }
-    ctx.restore();
-    ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#000b'; ctx.fillRect(x - 15, y - wid / 2 - 17, 30, 14);
-    ctx.fillStyle = '#fff'; ctx.fillText(b.num, x, y - wid / 2 - 10);
-    if (b.load) { ctx.fillStyle = '#ffe'; ctx.font = '10px system-ui'; ctx.fillText('👤' + b.load, x, y + wid / 2 + 9); }
-  }
-  if (G.flash > 0) { ctx.fillStyle = `rgba(76,195,138,${G.flash * 0.25})`; ctx.fillRect(0, 0, innerWidth, innerHeight); }
+  if (!G) { MPTRender.clear(ctx, canvas); return; }
+  MPTRender.draw(ctx, G);
 }
 
 // ---------- HUD ----------
