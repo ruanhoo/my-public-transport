@@ -11,6 +11,7 @@ const BUSES = [
   { num: '76',  color: '#d29bff' },
   { num: '88',  color: '#ff9f43' },
 ];
+const HUBS = ['Choa Chu Kang', 'Toa Payoh', 'Lor 1 Geylang', 'Bukit Merah', 'Jurong East', 'Woodlands', 'Tampines', 'Punggol'];
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 const $ = id => document.getElementById(id);
@@ -102,8 +103,10 @@ function buildLevel(level) {
   }
   // interchange stations
   const order = Array.from({ length: N }, (_, i) => i).sort(() => r() - 0.5);
-  const inter = [];
   const man = (a, b) => Math.abs(px(a) - px(b)) + Math.abs(py(a) - py(b));
+  // fixed, roughly geographic positions: Choa Chu Kang (NW), Toa Payoh (centre), Lor 1 Geylang (E), Bukit Merah (S)
+  const at = (fx, fy) => Math.round(fy * (H - 1)) * W + Math.round(fx * (W - 1));
+  const inter = [at(0, 0), at(0.5, 0.35), at(1, 0.55), at(0.25, 1)];
   for (const n of order) {
     if (inter.length >= cfg.interchanges) break;
     if (inter.every(m => man(n, m) >= 3)) inter.push(n);
@@ -132,10 +135,13 @@ function buildLevel(level) {
   for (let i = 0; i < inter.length; i++) for (let j = i + 1; j < inter.length; j++) pairs.push([inter[i], inter[j]]);
   pairs.sort(() => r() - 0.5);
   const minLen = Math.min(W + H - 3, 4 + Math.floor(level / 12));
-  const chosen = [];
+  // 985: Choa Chu Kang <-> Lor 1 Geylang, 139: Toa Payoh <-> Bukit Merah, 141: Toa Payoh <-> Lor 1 Geylang
+  const [CCK, TP, GEY, BM] = inter;
+  const chosen = [[CCK, GEY], [TP, BM], [TP, GEY]];
+  const isFixed = p => chosen.some(c => (c[0] === p[0] && c[1] === p[1]) || (c[0] === p[1] && c[1] === p[0]));
   for (const p of pairs) {
     if (chosen.length >= cfg.busCount) break;
-    if (man(p[0], p[1]) >= minLen) chosen.push(p);
+    if (!isFixed(p) && man(p[0], p[1]) >= minLen) chosen.push(p);
   }
   for (const p of pairs) { if (chosen.length >= cfg.busCount) break; if (!chosen.includes(p)) chosen.push(p); }
   const routes = chosen.slice(0, cfg.busCount).map((p, i) => {
@@ -431,7 +437,7 @@ function chooseBus(level) {
   L.routes.forEach((rt, i) => {
     const b = el('button', { className: 'busopt' },
       el('span', { className: 'badge', textContent: rt.num, style: { background: rt.color } }),
-      el('span', { className: 'info', textContent: `${rt.path.length - 1} road segments, ${rt.path.length - 2} stops. Deliver ${cfg.target} and beat the other buses in ${cfg.time}s` }));
+      el('span', { className: 'info', textContent: `${HUBS[L.inter.indexOf(rt.path[0])]} ⇄ ${HUBS[L.inter.indexOf(rt.path[rt.path.length - 1])]}. ${rt.path.length - 2} stops. Deliver ${cfg.target} and beat the other buses in ${cfg.time}s` }));
     b.onclick = () => startGame(level, i);
     list.append(b);
   });
