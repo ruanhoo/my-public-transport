@@ -2,7 +2,7 @@
 (() => {
 const TOTAL_LEVELS = 100;
 const CAPACITY = 12;
-const PLAYER_SPEED = 2.6;
+const PLAYER_SPEED = 1.6;
 const BUSES = [
   { num: '985', color: '#ff6b5e', stopCount: 42 },
   { num: '139', color: '#4ec9f0', stopCount: 45 },
@@ -215,7 +215,7 @@ function startGame(level, busIdx) {
     const from = Math.floor(Math.random() * L.N);
     const o = L.neighborsOf(from);
     G.cars.push({ car: true, from, to: o[Math.floor(Math.random() * o.length)].n, t: Math.random() * 0.6,
-      speed: 2.0 + Math.random() * 1.2, color: carColors[i % carColors.length] });
+      speed: 1.3 + Math.random() * 0.8, color: carColors[i % carColors.length] });
   }
   G.vehicles = [...buses, ...G.cars];
   curLevel = level;
