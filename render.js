@@ -2,7 +2,7 @@
 // Visuals: a Singapore-flavoured street map (HDB blocks, parks, condos, malls, road names),
 // junction traffic lights, bus shelters with people, bus interchange hubs, cars and walkers.
 window.MPTRender = (() => {
-  const HUB_NAMES = ['Choa Chu Kang', 'Toa Payoh', 'Lor 1 Geylang', 'Bukit Merah', 'Jurong East', 'Woodlands', 'Tampines', 'Punggol'];
+  const HUB_NAMES = ['Choa Chu Kang', 'Toa Payoh', 'Lor 1 Geylang', 'Bukit Merah', 'Hougang Central', 'Jurong East', 'Woodlands', 'Tampines'];
   const ROAD_NAMES = ['Orchard Rd', 'Bukit Timah Rd', 'Thomson Rd', 'Serangoon Ave 2', 'Ang Mo Kio Ave 3', 'Upper Paya Lebar Rd',
     'Jurong Gateway Rd', 'Bedok North Ave 1', 'Woodlands Dr 14', 'Tampines St 11', 'Pasir Ris Dr 3', 'Clementi Ave 4',
     'Toa Payoh Lor 1', 'Yishun Ave 9', 'Marine Parade Rd', 'Havelock Rd', 'Kallang Bahru', 'Geylang Rd'];
