@@ -9,11 +9,12 @@ const BUSES = [
   { num: '141', color: '#ffd24a', stopCount: 28 },
   { num: '153', color: '#ff7ad9', stopCount: 44, speedMul: 0.5, forceAI: true },
   { num: '132', color: '#3fd0b0', stopCount: 38, speedMul: 0.5, forceAI: true },
-  { num: '202', color: '#8be28b', stopCount: 30, speedMul: 0.5 },
-  { num: '76',  color: '#d29bff', stopCount: 26, speedMul: 0.5 },
-  { num: '88',  color: '#ff9f43', stopCount: 34, speedMul: 0.5 },
+  { num: '176', color: '#c8ff5a', stopCount: 36, speedMul: 0.5, forceAI: true },
+  { num: '202', color: '#8be28b', stopCount: 30, speedMul: 0.25 },
+  { num: '76',  color: '#d29bff', stopCount: 26, speedMul: 0.25 },
+  { num: '88',  color: '#ff9f43', stopCount: 34, speedMul: 0.25 },
 ];
-const HUBS = ['Choa Chu Kang', 'Toa Payoh', 'Lor 1 Geylang', 'Bukit Merah', 'Hougang Central', 'Jurong East', 'Woodlands', 'Tampines'];
+const HUBS = ['Choa Chu Kang', 'Toa Payoh', 'Lor 1 Geylang', 'Bukit Merah', 'Hougang Central', 'Bukit Panjang', 'Jurong East', 'Woodlands'];
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 const $ = id => document.getElementById(id);
@@ -50,7 +51,7 @@ const ekey = (a, b) => a < b ? a + '_' + b : b + '_' + a;
 
 // ---------- level generation ----------
 function levelConfig(level) {
-  const busCount = level < 40 ? 5 : level < 70 ? 6 : 7;
+  const busCount = level < 40 ? 6 : level < 70 ? 7 : 8;
   const W = 9;
   const H = level < 50 ? 6 : 7;
   return {
@@ -58,7 +59,7 @@ function levelConfig(level) {
     time: 90 + Math.min(30, Math.floor(level / 3)),
     target: Math.round(6 + level * 0.2),
     aiSkill: 0.55 + 0.4 * (level / TOTAL_LEVELS),
-    interchanges: Math.min(8, 5 + Math.floor(level / 20)),
+    interchanges: Math.min(8, 6 + Math.floor(level / 20)),
     removeEdges: level < 6 ? 0 : Math.min(12, Math.floor(level / 8)),
     spawn: 0.9 + level * 0.01,
   };
@@ -108,7 +109,7 @@ function buildLevel(level) {
   const man = (a, b) => Math.abs(px(a) - px(b)) + Math.abs(py(a) - py(b));
   // fixed, roughly geographic positions: Choa Chu Kang (NW), Toa Payoh (centre), Lor 1 Geylang (E), Bukit Merah (S)
   const at = (fx, fy) => Math.round(fy * (H - 1)) * W + Math.round(fx * (W - 1));
-  const inter = [at(0, 0), at(0.625, 0.2), at(1, 0.6), at(0, 1), at(1, 0)];
+  const inter = [at(0, 0), at(0.625, 0.2), at(1, 0.6), at(0, 1), at(1, 0), at(0.25, 0.2)];
   for (const n of order) {
     if (inter.length >= cfg.interchanges) break;
     if (inter.every(m => man(n, m) >= 3)) inter.push(n);
@@ -138,8 +139,8 @@ function buildLevel(level) {
   pairs.sort(() => r() - 0.5);
   const minLen = Math.min(W + H - 3, 4 + Math.floor(level / 12));
   // 985: Choa Chu Kang <-> Lor 1 Geylang, 139: Toa Payoh <-> Bukit Merah, 141: Toa Payoh <-> Lor 1 Geylang
-  const [CCK, TP, GEY, BM, HOU] = inter;
-  const chosen = [[CCK, GEY], [TP, BM], [TP, GEY], [HOU, BM], [HOU, BM]]; // 985, 139, 141, 153, 132
+  const [CCK, TP, GEY, BM, HOU, BPJ] = inter;
+  const chosen = [[CCK, GEY], [TP, BM], [TP, GEY], [HOU, BM], [HOU, BM], [BPJ, BM]]; // 985, 139, 141, 153, 132, 176
   const isFixed = p => chosen.some(c => (c[0] === p[0] && c[1] === p[1]) || (c[0] === p[1] && c[1] === p[0]));
   for (const p of pairs) {
     if (chosen.length >= cfg.busCount) break;
