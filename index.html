@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>My Public Transport</title>
+<link rel="stylesheet" href="style.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚌</text></svg>" />
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="hud-item"><span class="lbl">LEVEL</span><span id="hLevel">1</span></div>
+  <div class="hud-item"><span class="lbl">BUS</span><span id="hBus" class="badge">985</span></div>
+  <div class="hud-item"><span class="lbl">TIME</span><span id="hTime">120</span></div>
+  <div class="hud-item"><span class="lbl">DELIVERED</span><span id="hDel">0 / 0</span></div>
+  <div class="hud-item"><span class="lbl">ON BOARD</span><span id="hLoad">0 / 30</span></div>
+  <div class="hud-item board"><span class="lbl">RANKING</span><span id="hRank"></span></div>
+  <button id="btnPause" class="small">❚❚</button>
+</div>
+<div id="progress" class="hidden"><div id="progressFill"></div></div>
+<div id="warn" class="hidden">⚠ WRONG WAY! Get back on your route</div>
+
+<div id="dpad" class="hidden">
+  <button data-dir="up" class="up">▲</button>
+  <button data-dir="left" class="left">◀</button>
+  <button data-dir="right" class="right">▶</button>
+  <button data-dir="down" class="down">▼</button>
+</div>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>🚌 My Public Transport</h1>
+    <p class="sub">Drive your bus between interchange stations, stay on the correct route and carry as many passengers as you can!</p>
+    <button id="btnPlay" class="big">▶ Play</button>
+    <button id="btnLevels">Select Level</button>
+    <button id="btnHow">How to Play</button>
+  </div>
+</div>
+
+<div id="how" class="overlay hidden">
+  <div class="panel">
+    <h2>How to Play</h2>
+    <ul class="how">
+      <li>Pick a bus — <b>985</b>, <b>139</b> or <b>141</b> to start. More routes unlock in later levels.</li>
+      <li>Your route is the <b>glowing line</b> between two <b>interchange stations</b> (big squares).</li>
+      <li>Steer with <b>Arrow keys / WASD</b>, swipe, or the on‑screen pad. Press a direction <i>before</i> a junction to turn there.</li>
+      <li>Stop at stops along your route to pick up passengers in your colour and the <b>white</b> passengers (they take any bus — race the other buses for them!).</li>
+      <li>Passengers get off at either interchange at the end of your route. That counts as <b>delivered</b>.</li>
+      <li>Leave your route and angry passengers jump off! Stay on the correct path.</li>
+      <li>Deliver the target number before time runs out to win. 100 levels to conquer!</li>
+    </ul>
+    <button class="back">Back</button>
+  </div>
+</div>
+
+<div id="levels" class="overlay hidden">
+  <div class="panel wide">
+    <h2>Select Level</h2>
+    <div id="levelGrid"></div>
+    <button class="back">Back</button>
+  </div>
+</div>
+
+<div id="choose" class="overlay hidden">
+  <div class="panel">
+    <h2 id="chooseTitle">Level 1</h2>
+    <p class="sub">Choose your bus</p>
+    <div id="busList"></div>
+    <button class="back">Back</button>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button id="btnResume" class="big">Resume</button>
+    <button id="btnRestart">Restart Level</button>
+    <button id="btnQuit">Quit to Menu</button>
+  </div>
+</div>
+
+<div id="result" class="overlay hidden">
+  <div class="panel">
+    <h2 id="resTitle">Level Complete!</h2>
+    <div id="resStars" class="stars"></div>
+    <p id="resText"></p>
+    <button id="btnNext" class="big">Next Level ▶</button>
+    <button id="btnRetry">Retry</button>
+    <button id="btnMenu">Menu</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
