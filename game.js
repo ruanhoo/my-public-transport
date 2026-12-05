@@ -4,9 +4,9 @@ const TOTAL_LEVELS = 100;
 const CAPACITY = 12;
 const PLAYER_SPEED = 1.6;
 const BUSES = [
-  { num: '985', color: '#ff6b5e', stopCount: 42, speedMul: 0.5 },
-  { num: '139', color: '#4ec9f0', stopCount: 45, speedMul: 0.5 },
-  { num: '141', color: '#ffd24a', stopCount: 28, forceAI: true, speedMul: 0.5 },
+  { num: '985', color: '#ff6b5e', stopCount: 42, speedMul: 0.5, forceAI: true },
+  { num: '139', color: '#4ec9f0', stopCount: 45, speedMul: 0.5, forceAI: true },
+  { num: '141', color: '#ffd24a', stopCount: 28 },
   { num: '202', color: '#8be28b', stopCount: 30, speedMul: 0.5 },
   { num: '76',  color: '#d29bff', stopCount: 26, speedMul: 0.5 },
   { num: '88',  color: '#ff9f43', stopCount: 34, speedMul: 0.5 },
@@ -455,13 +455,15 @@ function chooseBus(level) {
   $('chooseTitle').textContent = `Level ${level}`;
   const list = $('busList'); list.replaceChildren();
   L.routes.forEach((rt, i) => {
-    if (rt.forceAI) return; // 141 is always driven by the computer
+    if (rt.forceAI) return; // 985 and 139 are driven by the computer
     const b = el('button', { className: 'busopt' },
       el('span', { className: 'badge', textContent: rt.num, style: { background: rt.color } }),
       el('span', { className: 'info', textContent: `${HUBS[L.inter.indexOf(rt.path[0])]} ⇄ ${HUBS[L.inter.indexOf(rt.path[rt.path.length - 1])]}.  stops. Deliver ${cfg.target} and beat the other buses in ${cfg.time}s` }));
     b.onclick = () => startGame(level, i);
     list.append(b);
   });
+  const mine = L.routes.findIndex(rt => !rt.forceAI);
+  if (list.children.length === 1 && mine >= 0) { startGame(level, mine); return; } // only 141 is playable
   show('choose');
 }
 $('btnPlay').onclick = () => chooseBus(Math.min(save.unlocked, TOTAL_LEVELS));
