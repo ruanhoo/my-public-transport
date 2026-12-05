@@ -4,12 +4,12 @@ const TOTAL_LEVELS = 100;
 const CAPACITY = 12;
 const PLAYER_SPEED = 2.6;
 const BUSES = [
-  { num: '985', color: '#ff6b5e' },
-  { num: '139', color: '#4ec9f0' },
-  { num: '141', color: '#ffd24a' },
-  { num: '202', color: '#8be28b' },
-  { num: '76',  color: '#d29bff' },
-  { num: '88',  color: '#ff9f43' },
+  { num: '985', color: '#ff6b5e', stopCount: 42 },
+  { num: '139', color: '#4ec9f0', stopCount: 45 },
+  { num: '141', color: '#ffd24a', stopCount: 28 },
+  { num: '202', color: '#8be28b', stopCount: 30 },
+  { num: '76',  color: '#d29bff', stopCount: 26 },
+  { num: '88',  color: '#ff9f43', stopCount: 34 },
 ];
 const HUBS = ['Choa Chu Kang', 'Toa Payoh', 'Lor 1 Geylang', 'Bukit Merah', 'Jurong East', 'Woodlands', 'Tampines', 'Punggol'];
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -49,8 +49,8 @@ const ekey = (a, b) => a < b ? a + '_' + b : b + '_' + a;
 // ---------- level generation ----------
 function levelConfig(level) {
   const busCount = level < 15 ? 3 : level < 40 ? 4 : level < 70 ? 5 : 6;
-  const W = Math.min(9, 5 + Math.floor(level / 18));
-  const H = Math.min(7, 4 + Math.floor(level / 25));
+  const W = 9;
+  const H = level < 50 ? 6 : 7;
   return {
     level, busCount, W, H,
     time: 90 + Math.min(30, Math.floor(level / 3)),
@@ -106,7 +106,7 @@ function buildLevel(level) {
   const man = (a, b) => Math.abs(px(a) - px(b)) + Math.abs(py(a) - py(b));
   // fixed, roughly geographic positions: Choa Chu Kang (NW), Toa Payoh (centre), Lor 1 Geylang (E), Bukit Merah (S)
   const at = (fx, fy) => Math.round(fy * (H - 1)) * W + Math.round(fx * (W - 1));
-  const inter = [at(0, 0), at(0.5, 0.35), at(1, 0.55), at(0.25, 1)];
+  const inter = [at(0, 0), at(0.625, 0.2), at(1, 0.6), at(0, 1)];
   for (const n of order) {
     if (inter.length >= cfg.interchanges) break;
     if (inter.every(m => man(n, m) >= 3)) inter.push(n);
@@ -150,12 +150,23 @@ function buildLevel(level) {
     for (let k = 0; k < path.length - 1; k++) edges.add(ekey(path[k], path[k + 1]));
     return { idx: i, path, edges, ...BUSES[i] };
   });
-  // stops
-  const stops = new Map();
-  for (const rt of routes) for (let k = 1; k < rt.path.length - 1; k++) {
-    if (!stops.has(rt.path[k])) stops.set(rt.path[k], []);
+  // bus stops: spread evenly along each route (stopCount includes the two terminals)
+  const stopList = [], edgeStops = new Map();
+  for (const rt of routes) {
+    const E = rt.path.length - 1, step = E / (rt.stopCount - 1);
+    rt.stops = [];
+    for (let i = 1; i < rt.stopCount - 1; i++) {
+      const d = i * step, k = Math.min(E - 1, Math.floor(d));
+      const u = Math.min(0.8, Math.max(0.2, d - k));
+      const a = rt.path[k], b = rt.path[k + 1];
+      const st = { id: stopList.length, a, b, u, route: rt.idx, q: [] };
+      stopList.push(st); rt.stops.push(st);
+      const key = ekey(a, b);
+      if (!edgeStops.has(key)) edgeStops.set(key, []);
+      edgeStops.get(key).push(st);
+    }
   }
-  return { cfg, W, H, N, removed, neighborsOf, inter, routes, stops, px, py };
+  return { cfg, W, H, N, removed, neighborsOf, inter, routes, stopList, edgeStops, px, py };
 }
 
 // ---------- game state ----------
@@ -208,7 +219,7 @@ function startGame(level, busIdx) {
   }
   G.vehicles = [...buses, ...G.cars];
   curLevel = level;
-  for (let i = 0; i < 4; i++) spawnPassenger();
+  for (let i = 0; i < 12; i++) spawnPassenger();
   hudSetup();
   show(null);
   $('hud').classList.remove('hidden'); $('progress').classList.remove('hidden');
@@ -218,12 +229,21 @@ function startGame(level, busIdx) {
 }
 
 function spawnPassenger() {
-  const stops = [...G.L.stops.keys()];
+  const stops = G.L.stopList;
   if (!stops.length) return;
-  const n = stops[Math.floor(Math.random() * stops.length)];
-  const q = G.L.stops.get(n);
+  const q = stops[Math.floor(Math.random() * stops.length)].q;
   if (q.length >= 6) return;
   q.push(Math.random() < 0.5 ? -1 : Math.floor(Math.random() * G.buses.length));
+}
+
+function pickup(b, st) {
+  const q = st.q;
+  let picked = 0;
+  for (let i = 0; i < q.length && b.load < CAPACITY;) {
+    if (q[i] === -1 || q[i] === b.idx) { q.splice(i, 1); b.load++; picked++; } else i++;
+  }
+  if (b.ai && picked) b.dwell += 0.15 * picked;
+  for (let i = 0; i < Math.min(picked, 4); i++) G.walkers.push({ kind: 'board', stop: st, bus: b, t: -i * 0.12, dur: 0.7, color: b.color });
 }
 
 function dirOfEdge(L, a, b) { return [L.px(b) - L.px(a), L.py(b) - L.py(a)]; }
@@ -231,15 +251,6 @@ function dirOfEdge(L, a, b) { return [L.px(b) - L.px(a), L.py(b) - L.py(a)]; }
 function arrive(b) {
   const L = G.L, rt = b.route, n = b.to;
   const prevFrom = b.from;
-  const q = L.stops.get(n);
-  if (q && q.length) {
-    let picked = 0;
-    for (let i = 0; i < q.length && b.load < CAPACITY;) {
-      if (q[i] === -1 || q[i] === b.idx) { q.splice(i, 1); b.load++; picked++; } else i++;
-    }
-    if (b.ai) b.dwell = 0.2 * picked;
-    for (let i = 0; i < Math.min(picked, 5); i++) G.walkers.push({ kind: 'board', n, bus: b, t: -i * 0.12, dur: 0.7, color: b.color });
-  }
   const endNode = b.heading === 1 ? rt.path[rt.path.length - 1] : rt.path[0];
   let atEnd = false;
   if (n === endNode) {
@@ -298,7 +309,16 @@ function update(dt) {
   for (const b of G.buses) {
     if (b.dwell > 0) { b.dwell -= dt; continue; }
     if (!b.ai && b.queue) { b.queueT -= dt; if (b.queueT <= 0) b.queue = null; }
+    const f = b.from, to = b.to, t0 = b.t;
     moveVeh(b, dt, v => { arrive(v); if (v.dwell > 0) v.t = 0; });
+    const list = G.L.edgeStops.get(ekey(f, to));
+    if (list) {
+      const t1 = (b.from === f && b.to === to) ? b.t : 1;
+      for (const st of list) {
+        const ud = st.a === f ? st.u : 1 - st.u;
+        if (ud > t0 && ud <= t1) pickup(b, st);
+      }
+    }
     b.off = !b.route.edges.has(ekey(b.from, b.to));
     if (b.off) {
       b.offT += dt;
@@ -437,7 +457,7 @@ function chooseBus(level) {
   L.routes.forEach((rt, i) => {
     const b = el('button', { className: 'busopt' },
       el('span', { className: 'badge', textContent: rt.num, style: { background: rt.color } }),
-      el('span', { className: 'info', textContent: `${HUBS[L.inter.indexOf(rt.path[0])]} ⇄ ${HUBS[L.inter.indexOf(rt.path[rt.path.length - 1])]}. ${rt.path.length - 2} stops. Deliver ${cfg.target} and beat the other buses in ${cfg.time}s` }));
+      el('span', { className: 'info', textContent: `${HUBS[L.inter.indexOf(rt.path[0])]} ⇄ ${HUBS[L.inter.indexOf(rt.path[rt.path.length - 1])]}.  stops. Deliver ${cfg.target} and beat the other buses in ${cfg.time}s` }));
     b.onclick = () => startGame(level, i);
     list.append(b);
   });

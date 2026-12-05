@@ -15,7 +15,10 @@ window.MPTRender = (() => {
   }
   const P = (G, n) => ({ x: L.ox + G.L.px(n) * L.s, y: L.oy + G.L.py(n) * L.s });
   const hubSize = () => Math.min(L.s * 0.8, Math.max(L.rw * 2.2, L.s * 0.5));
-  const stopSpot = (G, n) => { const p = P(G, n); return { x: p.x + L.rw / 2 + 12, y: p.y + L.rw / 2 + 10 }; };
+  const stopSpot = (G, st) => {
+    const A = P(G, st.a), B = P(G, st.b), dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1, off = L.rw / 2 + 8;
+    return { x: A.x + dx * st.u - dy / len * off, y: A.y + dy * st.u + dx / len * off, ang: Math.atan2(dy, dx) };
+  };
 
   function vehPos(G, v) {
     const a = P(G, v.from), c = P(G, v.to);
@@ -217,18 +220,16 @@ window.MPTRender = (() => {
     ctx.fillStyle = '#fff'; ctx.fillText(name, p.x, p.y - T / 2 - 9.5);
   }
 
-  function drawStop(ctx, G, n, q) {
-    const sp = stopSpot(G, n), p = P(G, n);
-    // shelter
-    ctx.fillStyle = '#0003'; ctx.fillRect(sp.x - 11, sp.y - 6, 24, 12);
-    ctx.fillStyle = '#2d6cb5'; ctx.beginPath(); ctx.roundRect(sp.x - 12, sp.y - 8, 24, 12, 2); ctx.fill();
-    ctx.fillStyle = '#ffffff55'; ctx.fillRect(sp.x - 10, sp.y - 6, 20, 3);
-    // sign pole
-    ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sp.x + 17, sp.y + 4); ctx.lineTo(sp.x + 17, sp.y - 9); ctx.stroke();
-    ctx.fillStyle = '#e8433c'; ctx.beginPath(); ctx.roundRect(sp.x + 13, sp.y - 16, 8, 8, 2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 6px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('BUS', sp.x + 17, sp.y - 12);
-    // waiting passengers
-    q.forEach((c, i) => person(ctx, sp.x - 9 + (i % 6) * 4.5, sp.y + 8 + Math.floor(i / 6) * 4, c === -1 ? '#eeeeee' : G.buses[c].color, 0.85));
+  function drawStop(ctx, G, st) {
+    const sp = stopSpot(G, st), sc = Math.max(0.7, Math.min(1, L.s / 90));
+    ctx.save(); ctx.translate(sp.x, sp.y); ctx.rotate(sp.ang); ctx.scale(sc, sc);
+    ctx.fillStyle = '#0003'; ctx.fillRect(-6, -2.5, 13, 7);
+    ctx.fillStyle = '#2d6cb5'; ctx.beginPath(); ctx.roundRect(-7, -4, 14, 7, 1.5); ctx.fill();
+    ctx.fillStyle = '#ffffff66'; ctx.fillRect(-6, -3, 12, 1.6);
+    ctx.fillStyle = '#e8433c'; ctx.fillRect(8, -6, 4, 4); // bus stop sign
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(10, -2); ctx.lineTo(10, 4); ctx.stroke();
+    ctx.restore();
+    st.q.slice(0, 4).forEach((c, i) => person(ctx, sp.x + Math.cos(sp.ang) * (i * 3.6 - 5) - Math.sin(sp.ang) * 6 * sc, sp.y + Math.sin(sp.ang) * (i * 3.6 - 5) + Math.cos(sp.ang) * 6 * sc, c === -1 ? '#eeeeee' : G.buses[c].color, 0.75 * sc + 0.1));
   }
 
   function drawLight(ctx, G, n) {
@@ -266,7 +267,7 @@ window.MPTRender = (() => {
       ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, -5); ctx.lineTo(-4, 5); ctx.fill(); ctx.restore();
     }
     G.L.inter.forEach((n, i) => drawHub(ctx, G, n, i));
-    for (const [n, q] of G.L.stops) drawStop(ctx, G, n, q);
+    for (const st of G.L.stopList) drawStop(ctx, G, st);
     for (const n of G.junctions) drawLight(ctx, G, n);
     for (const c of G.cars) drawCar(ctx, G, c);
     for (const b of G.buses) drawBus(ctx, G, b, b === pl);
@@ -275,7 +276,7 @@ window.MPTRender = (() => {
       if (w.t < 0) continue;
       const bp = vehPos(G, w.bus);
       if (w.kind === 'board') {
-        const a = stopSpot(G, w.n), k = Math.min(1, w.t);
+        const a = stopSpot(G, w.stop), k = Math.min(1, w.t);
         person(ctx, a.x + (bp.x - a.x) * k, a.y + (bp.y - a.y) * k, w.color, 1.15 - 0.5 * k, k > 0.75 ? 1 - (k - 0.75) * 4 : 1);
       } else {
         if (w.sx === undefined) { w.sx = bp.x; w.sy = bp.y; }
