@@ -4,12 +4,12 @@ const TOTAL_LEVELS = 100;
 const CAPACITY = 12;
 const PLAYER_SPEED = 1.6;
 const BUSES = [
-  { num: '985', color: '#ff6b5e', stopCount: 42 },
-  { num: '139', color: '#4ec9f0', stopCount: 45 },
-  { num: '141', color: '#ffd24a', stopCount: 28 },
-  { num: '202', color: '#8be28b', stopCount: 30 },
-  { num: '76',  color: '#d29bff', stopCount: 26 },
-  { num: '88',  color: '#ff9f43', stopCount: 34 },
+  { num: '985', color: '#ff6b5e', stopCount: 42, speedMul: 0.5 },
+  { num: '139', color: '#4ec9f0', stopCount: 45, speedMul: 0.5 },
+  { num: '141', color: '#ffd24a', stopCount: 28, forceAI: true, speedMul: 0.5 },
+  { num: '202', color: '#8be28b', stopCount: 30, speedMul: 0.5 },
+  { num: '76',  color: '#d29bff', stopCount: 26, speedMul: 0.5 },
+  { num: '88',  color: '#ff9f43', stopCount: 34, speedMul: 0.5 },
 ];
 const HUBS = ['Choa Chu Kang', 'Toa Payoh', 'Lor 1 Geylang', 'Bukit Merah', 'Jurong East', 'Woodlands', 'Tampines', 'Punggol'];
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -54,7 +54,7 @@ function levelConfig(level) {
   return {
     level, busCount, W, H,
     time: 90 + Math.min(30, Math.floor(level / 3)),
-    target: Math.round(8 + level * 0.3),
+    target: Math.round(6 + level * 0.2),
     aiSkill: 0.55 + 0.4 * (level / TOTAL_LEVELS),
     interchanges: Math.min(8, 4 + Math.floor(level / 20)),
     removeEdges: level < 6 ? 0 : Math.min(12, Math.floor(level / 8)),
@@ -191,10 +191,10 @@ function bfsNext(L, from, target) {
 function startGame(level, busIdx) {
   const L = buildLevel(level);
   const buses = L.routes.map((rt, i) => ({
-    idx: i, num: rt.num, color: rt.color, route: rt, ai: i !== busIdx,
+    idx: i, num: rt.num, color: rt.color, route: rt, ai: i !== busIdx || !!rt.forceAI,
     from: rt.path[0], to: rt.path[1], t: 0, heading: 1,
     load: 0, delivered: 0, queue: null, queueT: 0, offT: 0, off: false, dwell: 0,
-    speed: i === busIdx ? PLAYER_SPEED : PLAYER_SPEED * L.cfg.aiSkill * (0.92 + Math.random() * 0.16),
+    speed: (i === busIdx ? PLAYER_SPEED : PLAYER_SPEED * L.cfg.aiSkill * (0.92 + Math.random() * 0.16)) * (rt.speedMul || 1),
   }));
   G = { L, buses, player: buses[busIdx], timeLeft: L.cfg.time, spawnT: 0, over: false, lost: 0, flash: 0,
         clock: 0, walkers: [], cars: [], vehicles: [], junctions: new Set(), lightOff: {} };
@@ -455,6 +455,7 @@ function chooseBus(level) {
   $('chooseTitle').textContent = `Level ${level}`;
   const list = $('busList'); list.replaceChildren();
   L.routes.forEach((rt, i) => {
+    if (rt.forceAI) return; // 141 is always driven by the computer
     const b = el('button', { className: 'busopt' },
       el('span', { className: 'badge', textContent: rt.num, style: { background: rt.color } }),
       el('span', { className: 'info', textContent: `${HUBS[L.inter.indexOf(rt.path[0])]} ⇄ ${HUBS[L.inter.indexOf(rt.path[rt.path.length - 1])]}.  stops. Deliver ${cfg.target} and beat the other buses in ${cfg.time}s` }));
